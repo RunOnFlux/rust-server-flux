@@ -151,6 +151,56 @@ flux_server_port_fallback() {
   flux_valid_port "${fallback}" || true
 }
 
+# $1 = RUST_EXTRA_ARGS. The owner's own launch flags (`-insecure`, ...) for a spec that is already
+# at the 20 commands FluxOS allows (the Modded app) and so cannot carry one more as a command.
+# Sets FLUX_EXTRA_ARGS (the flags to append to the game's arguments) and FLUX_EXTRA_REFUSED (what
+# was left out, each with the reason).
+#
+# Only BARE dash flags are taken: a `+convar` belongs in server.cfg, and the supervisor reads
+# `+rcon.port`, `+rcon.password` and `+server.identity` from the arguments (the last one wins), so
+# a second one would break the save on stop or move the world off its synced folder. A flag that
+# needs a value is refused for the same reason (the value would be read as a separate argument).
+# The flags the supervisor or the spec sets itself are refused too (-queryport is the spec's: a bare
+# one appended last would override the real port). The text is split on blanks, never
+# evaluated, never expanded and never matched against file names.
+flux_extra_args() {
+  local raw="${1:-}" token lower shown seen=" " had_noglob=0 n=0
+  local -a tokens=()
+  case $- in *f*) had_noglob=1 ;; esac
+  FLUX_EXTRA_ARGS=()
+  FLUX_EXTRA_REFUSED=()
+  set -f
+  # shellcheck disable=SC2206  # the split on blanks is the point; globbing is off
+  tokens=(${raw})
+  [ "${had_noglob}" = "1" ] || set +f
+  for token in "${tokens[@]+"${tokens[@]}"}"; do
+    n=$((n + 1))
+    if [ "${n}" -gt 50 ]; then
+      FLUX_EXTRA_REFUSED+=("the rest (at most 50 flags are read)")
+      break
+    fi
+    lower="${token,,}"
+    # What goes in the log: a flag as written (printable characters only, cut short), but never
+    # a +convar or a value, which may be a password.
+    if [[ "${token}" == -* ]]; then
+      shown="${token//[^[:print:]]/?}"
+      shown="${shown:0:70}"
+    else
+      shown="(not shown)"
+    fi
+    if ! [[ "${token}" =~ ^-[A-Za-z][A-Za-z0-9_-]{0,63}$ ]]; then
+      FLUX_EXTRA_REFUSED+=("${shown} (only a plain flag such as -insecure is taken)")
+    elif [[ " -batchmode -nographics -logfile -quit -queryport " == *" ${lower} "* ]]; then
+      FLUX_EXTRA_REFUSED+=("${shown} (set or owned by the image or the spec)")
+    elif [[ "${seen}" == *" ${lower} "* ]]; then
+      :  # said twice: once is enough
+    else
+      seen+="${lower} "
+      FLUX_EXTRA_ARGS+=("${token}")
+    fi
+  done
+}
+
 # ---------------------------------------------------------------------------------------------
 # A map of its own, sized for the plan, on a server's first boot.
 # ---------------------------------------------------------------------------------------------

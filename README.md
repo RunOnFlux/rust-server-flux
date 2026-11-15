@@ -65,6 +65,7 @@ The arguments are the old images' (`+rcon.port 28016 +rcon.password ${RCON_PASSW
 | `FLUX_RESTART_TIME` / `TZ` | (off) / UTC | `HH:MM` daily restart |
 | `FLUX_RESTART_WARN_MINUTES` | 5 | 0..30 |
 | `SERVER_PORT` | (none) | the game port, used as `+server.port` when the arguments carry none |
+| `RUST_EXTRA_ARGS` | (none) | the owner's own launch flags, blank separated (`-insecure`), added after the spec's arguments. Only plain flags: a `+convar` (use `server.cfg`), a flag with a value, and the flags the image or the spec already sets (`-batchmode`, `-nographics`, `-logfile`, `-quit`, `-queryport`) are left out, with a warning in the log. For a spec at the 20 commands FluxOS allows |
 | `STEAM_BRANCH` | public | a Steam beta branch |
 | `SKIP_UPDATE` | off | do not run SteamCMD when the game is installed |
 
@@ -99,3 +100,4 @@ docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable -x scripts/*.s
 - **1.0.2** (2026-10-23): Carbon servers hung at boot forever: Carbon's self-updater forks `curl`, and on Flux nodes that fork never reaches exec. It is now turned off in `carbon/config.json` before every start (the image keeps Carbon updated itself), and game processes left behind by a server that ended are killed before the next one starts.
 - **1.0.3**: `SERVER_PORT` stands in for `+server.port` when the arguments do not carry one. The Modded app is at the 20 commands FluxOS allows, so the hub moves its game port (off 28015, so servers can share a node address) through the environment.
   A NEW server (no save, no wipe folder, no earlier decision) also starts with a map of its own: a size for its memory (3000 up to 9.5 GB, 3500 up to 13.5 GB, 4500 above; the engine's 4500 generates for ~28 minutes and holds 94% of an 8 GB plan) and a random seed, written to `cfg/server.cfg`, where the dashboard reads and edits them. Nothing is written for a convar the arguments or the file already set, for a custom map, or for a server that has had a world. Measured: `Generating procedural map of size 3000 with seed 869392548` on a new server with no map arguments.
+- **1.0.4**: `RUST_EXTRA_ARGS` adds plain launch flags (`-insecure`) to the game's command line, for a spec that has no room for one more command (the Modded app is at the 20 FluxOS allows). Only bare flags are taken: a `+convar`, a flag with a value and the flags the image or the spec already sets are left out, with a warning in the log.

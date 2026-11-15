@@ -66,6 +66,14 @@ server_port="$(flux_server_port_fallback "${SERVER_PORT:-}" "$@")"
 [ -z "${server_port}" ] || set -- "$@" +server.port "${server_port}"
 GAME_ARGS=("$@")
 
+# RUST_EXTRA_ARGS: the owner's own launch flags (-insecure, ...), after everything the spec says.
+flux_extra_args "${RUST_EXTRA_ARGS:-}"
+if [ "${#FLUX_EXTRA_ARGS[@]}" -gt 0 ]; then
+  GAME_ARGS+=("${FLUX_EXTRA_ARGS[@]}")
+  flux_log "RUST_EXTRA_ARGS: launch flags applied: ${FLUX_EXTRA_ARGS[*]}"
+fi
+[ "${#FLUX_EXTRA_REFUSED[@]}" -eq 0 ] || flux_log "WARN RUST_EXTRA_ARGS: left out: ${FLUX_EXTRA_REFUSED[*]}"
+
 # RCON for our own helpers: the port and password the server is started with.
 rcon_port="$(flux_valid_port "$(flux_arg_value rcon.port "$@")")" || rcon_port=28016
 rcon_password="$(flux_arg_value rcon.password "$@")"

@@ -129,6 +129,7 @@ check "vanilla: RCON details left for flux-rcon" "RCON_PORT=28016" "$(head -1 /t
 check "vanilla: the depotcache lives on the install volume" "/srv/rust/.flux/depotcache" \
   "$(readlink /root/.local/share/Steam/depotcache)"
 check "vanilla: carbon-active says none" "none" "$(cat /tmp/flux/carbon-active)"
+check "vanilla: no RUST_EXTRA_ARGS, no extra flag" "0" "$(grep -c -x -e '-insecure' "${stub}/args")"
 
 # A planned restart: a new generation, updated first, not counted as a crash.
 flux-restart "planned: test" 0 >/dev/null 2>&1
@@ -141,6 +142,21 @@ check "planned restart: logged as planned" "1" "$(grep -c 'planned: test: restar
 stop_supervisor
 check "stop: the container ends with 0" "0" "${stopped_rc}"
 check "stop: the world was saved" "2" "$(wc -l <"${stub}/saves")"
+
+# RUST_EXTRA_ARGS: the owner's flags reach the game after the spec's arguments; refused ones do not.
+run_supervisor FLUX_FRAMEWORK= "RUST_EXTRA_ARGS=-insecure +server.identity evil -quit"
+check "extra args: the server starts" "0" "$(wait_for '[ "$(starts)" -ge 1 ]' 20; echo $?)"
+check "extra args: -insecure is a game argument" "1" "$(grep -c -x -e '-insecure' "${stub}/args")"
+check "extra args: it comes after the spec's arguments" "-insecure" "$(tail -1 "${stub}/args")"
+check "extra args: a refused +convar never reaches the game" "0" "$(grep -c -x -e 'evil' "${stub}/args")"
+check "extra args: the world identity is still the spec's" "test" "$(grep -x -A1 -e '+server.identity' "${stub}/args" | sed -n 2p)"
+check "extra args: the applied flags are logged" "1" "$(grep -c 'launch flags applied: -insecure' /tmp/supervisor.log)"
+check "extra args: the refused ones are logged" "1" "$(grep -c 'WARN RUST_EXTRA_ARGS: left out' /tmp/supervisor.log)"
+check "extra args: a password given as a value is not logged" "0" "$(grep -c 'evil' /tmp/supervisor.log)"
+flux-restart "planned: extra" 0 >/dev/null 2>&1
+check "extra args: a planned restart starts again" "0" "$(wait_for '[ "$(starts)" -ge 2 ]' 20; echo $?)"
+check "extra args: the flag is still there after it" "-insecure" "$(tail -1 "${stub}/args")"
+stop_supervisor
 
 # --- A save cut off mid-write is repaired before the start --------------------------------------
 cut_save() {

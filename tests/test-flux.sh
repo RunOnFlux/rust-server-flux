@@ -100,6 +100,41 @@ check "leading zeros" "80" "$(flux_valid_port 0080)"
 check "too large" "1" "$(status flux_valid_port 70000)"
 check "not a number" "1" "$(status flux_valid_port abc)"
 
+# --- RUST_EXTRA_ARGS -----------------------------------------------------------------------------
+extra() { flux_extra_args "$1"; printf '%s|%s' "${FLUX_EXTRA_ARGS[*]-}" "${FLUX_EXTRA_REFUSED[*]-}"; }
+PLAIN='(only a plain flag such as -insecure is taken)'
+OWNED='(set or owned by the image or the spec)'
+check "empty is nothing" "|" "$(extra '')"
+check "blanks are nothing" "|" "$(extra '   ')"
+check "one flag" "-insecure|" "$(extra '-insecure')"
+check "several flags, any blanks" "-insecure -no-sound|" "$(extra $'  -insecure \t -no-sound ')"
+check "newlines separate too" "-a -b|" "$(extra $'-a\n-b')"
+check "a flag said twice, in any case, once" "-insecure|" "$(extra '-insecure -Insecure -insecure')"
+check "a +convar and its value are refused, and not shown" "|(not shown) ${PLAIN} (not shown) ${PLAIN}" "$(extra '+rcon.password mysecret')"
+check "a value is refused, the flag kept" "-insecure|(not shown) ${PLAIN}" "$(extra '-insecure 5')"
+check "a dash convar (dotted) is refused" "|-server.identity ${PLAIN}" "$(extra '-server.identity')"
+check "= and a path are refused" "|-a=b ${PLAIN} (not shown) ${PLAIN}" "$(extra '-a=b /x')"
+check "a double dash is refused" "|--x ${PLAIN}" "$(extra '--x')"
+check "the flags the image sets are refused, any case" "|-batchmode ${OWNED} -LOGFILE ${OWNED}" "$(extra '-batchmode -LOGFILE')"
+check "-queryport is the spec's, refused" "|-queryport ${OWNED}" "$(extra '-queryport')"
+check "a substitution is not evaluated" "|(not shown) ${PLAIN}" "$(extra '$(id)')"
+check "a control character is not logged raw" "|-a?b ${PLAIN}" "$(extra $'-a\rb')"
+touch "${tmp}/-glob"
+check "a glob is not expanded" "|(not shown) ${PLAIN}" "$(cd "${tmp}" && extra '*')"
+check "a too long flag is refused" "1" "$(extra "-$(printf 'a%.0s' $(seq 1 70))" | grep -c 'only a plain flag')"
+check "a 64 character flag is taken" "1" "$(extra "-$(printf 'a%.0s' $(seq 1 63))" | grep -c '^-')"
+many="$(printf -- '-f%s ' $(seq 1 60))"
+flux_extra_args "${many}"
+check "at most 50 flags are read" "50" "${#FLUX_EXTRA_ARGS[@]}"
+check "and the rest is said" "the rest (at most 50 flags are read)" "${FLUX_EXTRA_REFUSED[*]}"
+# Called here, not in $(...): the shell's own glob setting is what is under test.
+flux_extra_args '-a'
+check "globbing stays on when it was on" "0" "$(case $- in *f*) echo 1;; *) echo 0;; esac)"
+set -f
+flux_extra_args '-a'
+check "globbing stays off when it was off" "1" "$(case $- in *f*) echo 1;; *) echo 0;; esac)"
+set +f
+
 export RCON_PASSWORD='s3cret'
 flux_expand_args +rcon.password '${RCON_PASSWORD}' +server.hostname 'plain'
 check "\${VARS} in the arguments are expanded" "+rcon.password s3cret +server.hostname plain" "${FLUX_EXPANDED_ARGS[*]}"
